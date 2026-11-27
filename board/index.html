@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Board</title>
+<style>
+  :root { --bg:#faf7f2; --card:#fff; --ink:#1f1d1a; --muted:#6b665e; --line:#e7e1d6; --sun:#e8762b; --ok:#2f7d4f; --bad:#b3261e; --pin:#6a4fb3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16140f; --card:#211e18; --ink:#f1ece3; --muted:#a59e92; --line:#3a352c; --sun:#f08a45; --ok:#5cbf83; --bad:#ef6b62; --pin:#a58cf0; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:24px 16px 8px; max-width:960px; margin:auto; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; } h1 span { color:var(--sun); }
+  .sub { color:var(--muted); font-size:13px; }
+  main { max-width:960px; margin:auto; padding:8px 16px 40px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:baseline; }
+  .name { font-weight:650; font-size:17px; } .env { color:var(--muted); }
+  .env.prod { color:var(--bad); font-weight:600; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); } .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .steps { display:flex; gap:6px; margin:14px 0 6px; }
+  .step { flex:1; text-align:center; font-size:12px; padding:6px 0; border-radius:6px; background:var(--bg); color:var(--muted); border:1px solid var(--line); }
+  .step.done { background:var(--sun); color:#fff; border-color:var(--sun); }
+  .step.next { border:2px dashed var(--sun); color:var(--ink); }
+  .bar { height:10px; background:var(--bg); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--sun); transition:width .4s; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:12px; }
+  .k { color:var(--muted); font-size:12px; } .v { font-size:18px; font-weight:600; }
+  .pins span { color:var(--pin); font-weight:600; }
+  details { margin-top:12px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  ol { margin:8px 0 0; padding-left:20px; font-size:13px; }
+  code { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:2px 6px; font-size:12px; word-break:break-all; }
+  .empty { color:var(--muted); text-align:center; padding:40px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sunset <span>Board</span></h1>
+  <div class="sub" id="meta">Loading…</div>
+</header>
+<main id="list"></main>
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+function card(r) {
+  const live = r.live || {}, prod = /prod/i.test(r.env);
+  const doneSteps = r.next, total = r.steps.length;
+  const steps = r.steps.map((p, i) => `<div class="step ${i < doneSteps ? 'done' : i === doneSteps ? 'next' : ''}">${p}%</div>`).join('');
+  const guard = live.guard_healthy === null || live.guard_healthy === undefined ? '<span class="pill">no guardrail</span>'
+    : live.guard_healthy ? '<span class="pill ok">guardrail healthy</span>' : '<span class="pill bad">guardrail failing</span>';
+  const pins = (live.pins || []).length ? live.pins.map((p) => `<span>${esc(p)}</span>`).join(', ') : 'none';
+  const hist = (r.history || []).map((h) => `<li>${esc(h.at)}: ${esc(h.action)}${h.keep_pct_to !== undefined ? ` → keep ${h.keep_pct_to}%` : ''}${h.reach_pct !== undefined ? `, reach ${h.reach_pct}%` : ''}${h.identities ? `: ${esc(h.identities.join(', '))}` : ''}</li>`).join('');
+  return `<section class="card">
+    <div class="top"><div><span class="name">${esc(r.feature)}</span> <span class="env ${prod ? 'prod' : ''}">in ${esc(r.env)}</span></div><div>${guard}</div></div>
+    <div class="steps"><div class="step done">100%</div>${steps}<div class="step ${doneSteps >= total ? 'next' : ''}">archive</div></div>
+    <div class="bar" title="share of users who still get the feature"><i style="width:${live.reach_pct ?? 0}%"></i></div>
+    <div class="grid">
+      <div><div class="k">Users who still have it</div><div class="v">${live.reach_pct ?? '–'}%</div></div>
+      <div><div class="k">Keep-segment</div><div class="v">${live.keep_pct ?? '–'}${live.keep_pct == null ? '' : '%'}</div></div>
+      <div><div class="k">Default</div><div class="v">${live.default_on ? 'ON' : 'OFF'}</div></div>
+      <div class="pins"><div class="k">Pinned customers</div><div class="v">${pins}</div></div>
+    </div>
+    ${live.error ? `<p class="pill bad">${esc(live.error)}</p>` : ''}
+    <details><summary>History and rollback</summary><ol>${hist || '<li>No steps yet</li>'}</ol>
+      <p class="k">Rollback (asks for approval in production):<br><code>bash skills/sunset-feature/scripts/sunset.sh rollback ${esc(r.feature)} --env "${esc(r.env)}"</code></p></details>
+  </section>`;
+}
+async function load() {
+  try {
+    const d = await (await fetch('/api/state')).json();
+    document.getElementById('meta').textContent = `${d.retirements.length} retirement(s) · live from Flagsmith · ${new Date(d.at).toLocaleTimeString()}`;
+    document.getElementById('list').innerHTML = d.retirements.length ? d.retirements.map(card).join('')
+      : '<div class="empty">No retirements yet. Start one with <code>sunset.sh plan &lt;feature&gt; --env &lt;Environment&gt;</code></div>';
+  } catch { document.getElementById('meta').textContent = 'Board server unreachable'; }
+}
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>
