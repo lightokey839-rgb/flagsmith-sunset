@@ -58,10 +58,8 @@ fsw() { local out; out="$(flagsmith "$@" 2>&1)" || die "flagsmith $1 $2 failed: 
 
 # Share of a fixed synthetic sample that still gets the feature. Same ids every run, so steps are comparable.
 reach() {
-  local on=0 i
-  for i in $(seq 1 "$sample"); do
-    [ "$(flagsmith -e "$EKEY" eval "$feature" --identity "sunset-probe-$i" --jq '.enabled')" = "true" ] && on=$((on+1))
-  done
+  local on
+  on="$(seq 1 "$sample" | xargs -P 8 -I{} flagsmith -e "$EKEY" eval "$feature" --identity "sunset-probe-{}" --jq '.enabled' | grep -c '^true$' || true)"
   echo $(( on * 100 / sample ))
 }
 
