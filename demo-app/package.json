@@ -1,0 +1,12 @@
+{
+  "name": "acme-invoices",
+  "private": true,
+  "description": "Demo app with a feature (classic-export) to retire using flagsmith-sunset",
+  "scripts": {
+    "start": "node app.js",
+    "traffic": "node traffic.js"
+  },
+  "dependencies": {
+    "flagsmith-nodejs": "^6.0.0"
+  }
+}

@@ -5,6 +5,7 @@
 #   sunset.sh step     <feature> --env <name> [--approve <code>]
 #   sunset.sh status   <feature> --env <name>
 #   sunset.sh rollback <feature> --env <name> [--approve <code>]
+#   sunset.sh release-pins <feature> --env <name> [--approve <code>]
 #   sunset.sh finish   <feature> [--approve <code>]
 #
 # How the ramp-down works:
@@ -164,6 +165,18 @@ rollback)
   r="$(reach)"
   [ -f "$(plan_file)" ] && { log "$(jq -cn --arg t "$(now)" --argjson r "$r" '{action:"rollback",at:$t,reach_pct:$r}')"; jq -c '.next=0' "$(plan_file)" > "$(plan_file).tmp" && mv "$(plan_file).tmp" "$(plan_file)"; }
   jq -cn --argjson r "$r" '{ok:true,rolled_back:true,reach_pct:$r}'
+  ;;
+
+release-pins)
+  # Pinned customers were given the feature on purpose. Releasing them is its own approved step.
+  state="$(live_state)"; p="$(jq -c .pins <<<"$state")"
+  [ "$(jq length <<<"$p")" -gt 0 ] || die "no pinned identities in $env_name"
+  change="$(jq -cn --arg e "$env_name" --argjson p "$p" '{action:"release_pins",env:$e,identities:$p}')"
+  if protected || [ -n "$approve" ]; then gate "$change" "$state"; fi
+  for id in $(jq -r '.[]' <<<"$p"); do fsw -e "$EKEY" flag delete "$feature" --identifier "$id" --yes; done
+  left="$(pins)"
+  [ -f "$(plan_file)" ] && log "$(jq -cn --arg t "$(now)" --argjson p "$p" '{action:"release_pins",at:$t,identities:$p}')"
+  jq -cn --argjson p "$p" --argjson l "$left" '{ok:($l|length==0),released:$p,still_pinned:$l}'
   ;;
 
 finish)
