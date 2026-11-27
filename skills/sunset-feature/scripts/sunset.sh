@@ -192,11 +192,11 @@ finish)
   if [ "$(jq length <<<"$blockers")" -gt 0 ]; then
     jq -cn --argjson b "$blockers" '{ok:false,blocked:true,reason:"feature still reaches users",blockers:$b}'; exit 4
   fi
-  change="$(jq -cn --arg f "$feature" '{action:"finish",archive_feature:$f,delete_segment:"sunset-\($f)"}')"
+  segs="$(flagsmith api "/api/v1/projects/$PID/segments/?q=sunset-$feature-" --jq "[.results[] | select(.name|startswith(\"sunset-$feature-\")) | {id,name}]")"
+  change="$(jq -cn --arg f "$feature" --argjson s "$segs" '{action:"finish",archive_feature:$f,delete_segments:($s|map(.name))}')"
   gate "$change" "$report"
-  sid="$(seg_id)"
   fsw feature update "$feature" --archive --yes
-  [ -n "$sid" ] && flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X DELETE >/dev/null 2>&1 || true
+  for sid in $(jq -r '.[].id' <<<"$segs"); do flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X DELETE >/dev/null 2>&1 || true; done
   refs="$(git grep -n -I -F "$feature" -- . ':!.sunset' ':!skills' 2>/dev/null | cut -c1-160 | head -20 | jq -R . | jq -cs . || echo '[]')"
   jq -cn --arg f "$feature" --argjson refs "$refs" '{ok:true,archived:$f,code_references:$refs,next:"remove the dead code paths, then open a PR with gh"}'
   ;;
