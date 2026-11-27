@@ -132,6 +132,10 @@ step)
     fsw -e "$EKEY" flag update "$feature" --disable --yes
   else
     rules_json "$target" | flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X PATCH --input - >/dev/null
+    if [ "$(default_on)" = "true" ]; then
+      fsw -e "$EKEY" flag update "$feature" --segment "$sid" --enable --priority 0 --yes
+      fsw -e "$EKEY" flag update "$feature" --disable --yes
+    fi
   fi
   # read back what Flagsmith now serves
   got_pct="$(seg_pct "$sid")"; r="$(reach)"
@@ -152,10 +156,11 @@ status)
 rollback)
   state="$(live_state)"; sid="$(seg_id)"
   [ -n "$sid" ] || die "nothing to roll back: no sunset segment in $env_name"
-  change="$(jq -cn --arg e "$env_name" '{action:"rollback",env:$e,result:"default ON for everyone, keep-segment override removed"}')"
+  change="$(jq -cn --arg e "$env_name" --arg s "$(seg_name)" '{action:"rollback",env:$e,result:"default ON for everyone",delete_segment:$s}')"
   if protected || [ -n "$approve" ]; then gate "$change" "$state"; fi
+  # default back ON first, so nobody loses the feature while the segment is removed
   fsw -e "$EKEY" flag update "$feature" --enable --yes
-  flagsmith -e "$EKEY" flag delete "$feature" --segment "$sid" --yes >/dev/null 2>&1 || true
+  flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X DELETE >/dev/null 2>&1 || die "default is ON again, but deleting segment $sid failed"
   r="$(reach)"
   [ -f "$(plan_file)" ] && { log "$(jq -cn --arg t "$(now)" --argjson r "$r" '{action:"rollback",at:$t,reach_pct:$r}')"; jq -c '.next=0' "$(plan_file)" > "$(plan_file).tmp" && mv "$(plan_file).tmp" "$(plan_file)"; }
   jq -cn --argjson r "$r" '{ok:true,rolled_back:true,reach_pct:$r}'
