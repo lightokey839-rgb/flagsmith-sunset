@@ -45,12 +45,15 @@ done
 project_id() { flagsmith project get "$FLAGSMITH_PROJECT" --jq '.id'; }
 env_key()    { flagsmith environment list --jq "map(select(.name==\"$1\" or .api_key==\"$1\"))[0].api_key // empty"; }
 feature_id() { flagsmith feature get "$feature" --jq '.id'; }
-seg_name()   { echo "sunset-$feature"; }
+slug()       { echo "$env_name" | tr " A-Z" "-a-z"; }
+seg_name()   { echo "sunset-$feature-$(slug)"; }
 seg_id()     { flagsmith api "/api/v1/projects/$PID/segments/?q=$(seg_name)" --jq "[.results[] | select(.name==\"$(seg_name)\")][0].id // empty"; }
 seg_pct()    { flagsmith api "/api/v1/projects/$PID/segments/$1/" --jq '.rules[0].rules[0].conditions[0].value'; }
 default_on() { flagsmith -e "$EKEY" flag get "$feature" --jq '.enabled'; }
 pins()       { flagsmith -e "$EKEY" flag list --feature "$feature" --identities --jq 'map(select(.enabled)) | map(.identifier)'; }
 guard_ok()   { [ -z "$1" ] && { echo null; return; }; if bash -c "$1" >/dev/null 2>&1; then echo true; else echo false; fi; }
+# Run a CLI write quietly; on failure, report the CLI's last error line as JSON.
+fsw() { local out; out="$(flagsmith "$@" 2>&1)" || die "flagsmith $1 $2 failed: $(printf %s "$out" | grep -v "^Think this" | tail -1)"; }
 
 # Share of a fixed synthetic sample that still gets the feature. Same ids every run, so steps are comparable.
 reach() {
@@ -65,7 +68,7 @@ reach() {
 # returns 500, so segments are written with `flagsmith api` instead.
 rules_json() { jq -cn --arg v "$1" '{rules:[{type:"ALL",conditions:[],rules:[{type:"ANY",rules:[],conditions:[{operator:"PERCENTAGE_SPLIT",property:null,value:$v}]}]}]}'; }
 
-plan_file() { echo "$STATE_DIR/$feature.$(echo "$env_name" | tr ' A-Z' '-a-z').json"; }
+plan_file() { echo "$STATE_DIR/$feature.$(slug).json"; }
 protected() { echo "$env_name" | grep -qiE "${SUNSET_PROTECTED:-prod}"; }
 
 # Live state the approval code is bound to
@@ -125,8 +128,8 @@ step)
     # first step: create the keep-segment, turn it ON for the segment, then turn the default OFF
     sid="$(rules_json "$target" | jq -c --arg n "$(seg_name)" --argjson p "$PID" --argjson f "$(feature_id)" '. + {name:$n,project:$p,feature:$f,description:"flagsmith-sunset keep-segment"}' \
       | flagsmith api "/api/v1/projects/$PID/segments/" -X POST --input - --jq '.id')"
-    flagsmith -e "$EKEY" flag update "$feature" --segment "$sid" --enable --priority 0 --yes >/dev/null
-    flagsmith -e "$EKEY" flag update "$feature" --disable --yes >/dev/null
+    fsw -e "$EKEY" flag update "$feature" --segment "$sid" --enable --priority 0 --yes
+    fsw -e "$EKEY" flag update "$feature" --disable --yes
   else
     rules_json "$target" | flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X PATCH --input - >/dev/null
   fi
@@ -151,7 +154,7 @@ rollback)
   [ -n "$sid" ] || die "nothing to roll back: no sunset segment in $env_name"
   change="$(jq -cn --arg e "$env_name" '{action:"rollback",env:$e,result:"default ON for everyone, keep-segment override removed"}')"
   if protected || [ -n "$approve" ]; then gate "$change" "$state"; fi
-  flagsmith -e "$EKEY" flag update "$feature" --enable --yes >/dev/null
+  fsw -e "$EKEY" flag update "$feature" --enable --yes
   flagsmith -e "$EKEY" flag delete "$feature" --segment "$sid" --yes >/dev/null 2>&1 || true
   r="$(reach)"
   [ -f "$(plan_file)" ] && { log "$(jq -cn --arg t "$(now)" --argjson r "$r" '{action:"rollback",at:$t,reach_pct:$r}')"; jq -c '.next=0' "$(plan_file)" > "$(plan_file).tmp" && mv "$(plan_file).tmp" "$(plan_file)"; }
@@ -174,7 +177,7 @@ finish)
   change="$(jq -cn --arg f "$feature" '{action:"finish",archive_feature:$f,delete_segment:"sunset-\($f)"}')"
   gate "$change" "$report"
   sid="$(seg_id)"
-  flagsmith feature update "$feature" --archive --yes >/dev/null
+  fsw feature update "$feature" --archive --yes
   [ -n "$sid" ] && flagsmith api "/api/v1/projects/$PID/segments/$sid/" -X DELETE >/dev/null 2>&1 || true
   refs="$(git grep -n -I -F "$feature" -- . ':!.sunset' ':!skills' 2>/dev/null | cut -c1-160 | head -20 | jq -R . | jq -cs . || echo '[]')"
   jq -cn --arg f "$feature" --argjson refs "$refs" '{ok:true,archived:$f,code_references:$refs,next:"remove the dead code paths, then open a PR with gh"}'
