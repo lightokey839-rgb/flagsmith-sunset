@@ -7,6 +7,6 @@
     "traffic": "node traffic.js"
   },
   "dependencies": {
-    "flagsmith-nodejs": "^6.0.0"
+    "flagsmith-nodejs": "^8.1.2"
   }
 }

@@ -3,7 +3,8 @@
 // Run: FLAGSMITH_ENVIRONMENT_KEY=<env key> node app.js
 const http = require('node:http');
 const { URL } = require('node:url');
-const Flagsmith = require('flagsmith-nodejs').default ?? require('flagsmith-nodejs');
+const sdk = require('flagsmith-nodejs');
+const Flagsmith = sdk.Flagsmith || sdk.default || sdk;
 
 const PORT = Number(process.env.PORT || 3000);
 const flagsmith = new Flagsmith({
