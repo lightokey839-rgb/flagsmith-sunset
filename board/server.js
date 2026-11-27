@@ -27,24 +27,30 @@ async function collect() {
   if (!fs.existsSync(STATE_DIR)) return [];
   const plans = fs.readdirSync(STATE_DIR).filter((f) => f.endsWith('.json'))
     .map((f) => JSON.parse(fs.readFileSync(path.join(STATE_DIR, f), 'utf8')));
-  return Promise.all(plans.map(async (p) => ({
-    feature: p.feature, env: p.env, steps: p.steps, next: p.next, guard: p.guard,
-    baseline: p.baseline, history: p.history, live: await status(p.feature, p.env),
-  })));
+  const out = [];
+  for (const p of plans) { // one at a time: each status already runs parallel evaluations
+    out.push({ feature: p.feature, env: p.env, steps: p.steps, next: p.next, guard: p.guard,
+      baseline: p.baseline, history: p.history, live: await status(p.feature, p.env) });
+  }
+  return out;
 }
 
-async function state() {
-  if (cache.data && Date.now() - cache.at < TTL_MS) return cache.data;
-  if (!cache.pending) cache.pending = collect().then((d) => { cache = { at: Date.now(), data: d, pending: null }; return d; });
-  return cache.pending;
+// Refresh in the background; requests always get the latest snapshot immediately.
+async function refresh() {
+  if (cache.pending) return;
+  cache.pending = true;
+  try { cache = { at: Date.now(), data: await collect(), pending: null }; }
+  catch { cache.pending = null; }
 }
+refresh(); setInterval(refresh, TTL_MS);
+async function state() { return cache.data || []; }
 
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
 http.createServer(async (req, res) => {
   if (req.url === '/api/state') {
     const data = await state();
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ at: new Date(cache.at).toISOString(), retirements: data }));
+    return res.end(JSON.stringify({ at: cache.at ? new Date(cache.at).toISOString() : null, refreshing: !!cache.pending, retirements: data }));
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(page);

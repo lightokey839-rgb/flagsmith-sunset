@@ -68,7 +68,8 @@ function card(r) {
 async function load() {
   try {
     const d = await (await fetch('/api/state')).json();
-    document.getElementById('meta').textContent = `${d.retirements.length} retirement(s) · live from Flagsmith · ${new Date(d.at).toLocaleTimeString()}`;
+    if (!d.at) { document.getElementById('meta').textContent = 'Reading live state from Flagsmith…'; return; }
+    document.getElementById('meta').textContent = `${d.retirements.length} retirement(s) · live from Flagsmith · updated ${new Date(d.at).toLocaleTimeString()}`;
     document.getElementById('list').innerHTML = d.retirements.length ? d.retirements.map(card).join('')
       : '<div class="empty">No retirements yet. Start one with <code>sunset.sh plan &lt;feature&gt; --env &lt;Environment&gt;</code></div>';
   } catch { document.getElementById('meta').textContent = 'Board server unreachable'; }
