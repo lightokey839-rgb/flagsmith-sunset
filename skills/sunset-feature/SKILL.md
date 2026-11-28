@@ -6,7 +6,7 @@ compatibility: Needs bash, jq, git, the Flagsmith CLI v2 (https://docs.flagsmith
 metadata:
   author: flagsmith-sunset
   version: "0.1.0"
-allowed-tools: Bash(bash skills/sunset-feature/scripts/sunset.sh:*) Bash(git:*) Bash(gh pr create:*) Read Edit
+allowed-tools: Bash(bash:*) Bash(git:*) Bash(gh pr create:*) Read Edit
 ---
 
 # Sunset a feature
@@ -15,9 +15,7 @@ Retiring a feature means taking it away from users who still have it. Do it in s
 
 All Flagsmith work goes through one script. It prints **one JSON line** per call; read that line and do not dump flags, segments or the `.sunset/` files into the conversation.
 
-```
-S=skills/sunset-feature/scripts/sunset.sh   # run it with bash
-```
+The script is `scripts/sunset.sh` inside this skill's folder (for example `.claude/skills/sunset-feature/scripts/sunset.sh`). Below, `$S` stands for that path; always run it with `bash`.
 
 Environment the script needs: `FLAGSMITH_PROJECT` (name or id), plus whatever the CLI needs to authenticate (`FLAGSMITH_API_URL` for self-hosted, and the Master API key variable). If a call returns `{"ok":false,"error":...}` about setup, stop and tell the user what is missing. Never ask the user to paste an API key into the chat.
 
