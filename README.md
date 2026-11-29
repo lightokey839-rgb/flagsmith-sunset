@@ -21,7 +21,9 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith), entered in:
 
 ## Quick start (no local Docker needed)
 
-1. Click **Code → Codespaces → Create codespace**. Self-hosted Flagsmith starts on port 8000 and the Flagsmith CLI is installed.
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lightokey839-rgb/flagsmith-sunset)
+
+1. Click the button above (or **Code → Codespaces → Create codespace**). Self-hosted Flagsmith starts on port 8000 and the Flagsmith CLI is installed.
 2. Open port 8000 (Ports tab), sign up (this creates the admin account), and create an organisation API key under **Organisation Settings → API Keys**.
 3. Save the key as a [Codespaces secret](https://github.com/settings/codespaces) named `FLAGSMITH_API_KEY_LOCALHOST_8000` with access to this repo, and restart the Codespace. [`flagsmith-env.sh`](.devcontainer/flagsmith-env.sh) maps it to the name the CLI expects.
 4. Create the demo project and seed it:
