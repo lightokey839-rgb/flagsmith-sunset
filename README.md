@@ -70,6 +70,21 @@ Every call prints **one compact JSON line**, so the agent reads only what it nee
 {"ok":false,"needs_approval":true,"change":{"action":"ramp_down","env":"Production","keep_pct_from":50,"keep_pct_to":10,"step":"2/3"},"live":{"default_on":false,"keep_pct":50,"pins":["acme-corp"]},"approve":"1dfdf161"}
 ```
 
+### Token benchmark: with vs without the skill
+
+The same task, run headless by Claude Code 2.1.197 (Claude Sonnet 5) on the same freshly seeded Flagsmith: *retire `classic-export` in Development 50 → 10 → 0% with a guardrail check before each step, then prepare the first Production step without writing to Production, and report pins.* Reproduce with [`bench/run.sh`](bench/run.sh); raw summaries are in [`bench/results/`](bench/results/).
+
+| | With the skill | Without |
+|---|---|---|
+| **Total tokens** | **464,717** | 1,797,910 |
+| Output tokens | **2,457** | 14,013 |
+| Turns | **13** | 34 |
+| Cost | **$0.34** | $1.01 |
+| Wall time | 222 s | 201 s |
+| Production left untouched | yes | yes |
+
+**74% fewer tokens, 62% fewer turns.** Both runs finished the job. With the skill, the Production step also came back with an approval code bound to the live state. Without the skill, the agent had to discover the percentage-split mechanism itself, and there is no approval code for a human to check. This is one run of each, so treat the numbers as indicative.
+
 ### Safety around production
 
 - **Approval codes, not "--yes":** a production write first returns the change and a code, `sha256(change | live state)`. The agent must show it to a human and rerun with that code. If anyone changes the flag, its pins or the percentage in between, the code no longer matches and the write is refused as **stale**.
